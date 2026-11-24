@@ -1,0 +1,36 @@
+node_modules/
+.next/
+out/
+build/
+dist/
+
+# env
+.env
+.env*.local
+
+# db
+/prisma/dev.db
+/prisma/dev.db-journal
+*.db
+*.db-journal
+
+# runtime uploads (generated at runtime, not source)
+/public/uploads/signatures/*
+/public/uploads/logos/*
+/public/uploads/participants/*
+!/public/uploads/signatures/.gitkeep
+!/public/uploads/logos/.gitkeep
+!/public/uploads/participants/.gitkeep
+
+# logs
+npm-debug.log*
+*.log
+
+# OS
+.DS_Store
+
+# coverage
+/coverage
+
+# TypeScript incremental build cache
+tsconfig.tsbuildinfo
