@@ -150,6 +150,12 @@ model Certificate {
   supersededById   String?   @unique
   issuedAt         DateTime  @default(now())
   createdAt        DateTime  @default(now())
+  // Set whenever the certificate PDF is successfully emailed to the
+  // participant's own address (not a bulk send to an admin-chosen address —
+  // that's a different recipient and doesn't confirm the participant got
+  // anything). Resending overwrites this with the latest send time; it's a
+  // status indicator, not a one-time lock — the admin can always resend.
+  lastEmailedAt    DateTime?
 
   participant  Participant          @relation(fields: [participantId], references: [id])
   program      TrainingProgram      @relation(fields: [programId], references: [id])

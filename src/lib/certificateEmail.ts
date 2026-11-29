@@ -47,7 +47,7 @@ export async function sendCertificateEmailToParticipant(certificateUid: string):
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? '';
   const verifyUrl = `${appUrl}/verify/${certificateUid}`;
 
-  return sendMail({
+  const result = await sendMail({
     to: certificate.participant.email,
     subject: `Your certificate for ${certificate.program.title}`,
     html: certificateEmailHtml({
@@ -58,6 +58,15 @@ export async function sendCertificateEmailToParticipant(certificateUid: string):
     }),
     attachments: [{ filename: `${certificateUid}.pdf`, content: assets.pdf, contentType: 'application/pdf' }],
   });
+
+  if (result.ok) {
+    await prisma.certificate.update({
+      where: { certificateUid },
+      data: { lastEmailedAt: new Date() },
+    });
+  }
+
+  return result;
 }
 
 export interface BulkEmailResult {

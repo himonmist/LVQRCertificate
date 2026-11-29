@@ -130,6 +130,34 @@ describe('Certificate email delivery', () => {
       where: { action: 'send_certificate_email', entityId: uid },
     });
     expect(auditRows).toHaveLength(1);
+
+    const stored = await prisma.certificate.findUnique({ where: { certificateUid: uid } });
+    expect(stored?.lastEmailedAt).not.toBeNull();
+  });
+
+  it('allows resending — a second send updates lastEmailedAt again rather than being blocked', async () => {
+    sendMailMock.mockResolvedValue({ messageId: 'abc' });
+    const { results } = await setupProgramWithParticipants(['resend-me@example.com']);
+    const uid = results[0].certificateUid;
+
+    const first = await sendCertificateEmail(
+      jsonRequest(`http://localhost:3000/api/certificates/${uid}/send-email`, 'POST'),
+      { params: { uid } }
+    );
+    expect(first.status).toBe(200);
+    const firstStored = await prisma.certificate.findUnique({ where: { certificateUid: uid } });
+    const firstTimestamp = firstStored!.lastEmailedAt!.getTime();
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    const second = await sendCertificateEmail(
+      jsonRequest(`http://localhost:3000/api/certificates/${uid}/send-email`, 'POST'),
+      { params: { uid } }
+    );
+    expect(second.status).toBe(200);
+    expect(sendMailMock).toHaveBeenCalledTimes(2);
+    const secondStored = await prisma.certificate.findUnique({ where: { certificateUid: uid } });
+    expect(secondStored!.lastEmailedAt!.getTime()).toBeGreaterThan(firstTimestamp);
   });
 
   it('refuses to send when the participant has no email on file, and never touches the transport', async () => {
@@ -170,6 +198,14 @@ describe('Certificate email delivery', () => {
       where: { action: 'bulk_email_certificates', entityId: program.id },
     });
     expect(auditRows).toHaveLength(1);
+
+    // A bulk send goes to an admin-chosen address, not the participant's own
+    // — it shouldn't flip the "emailed to participant" indicator used on
+    // the single-certificate send/resend action.
+    for (const r of results) {
+      const stored = await prisma.certificate.findUnique({ where: { certificateUid: r.certificateUid } });
+      expect(stored?.lastEmailedAt).toBeNull();
+    }
   });
 
   it('validates the bulk destination email address before sending anything', async () => {

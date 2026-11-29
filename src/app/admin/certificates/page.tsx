@@ -7,6 +7,7 @@ interface Certificate {
   certificateUid: string;
   status: 'active' | 'revoked' | 'superseded';
   issuedAt: string;
+  lastEmailedAt?: string | null;
   participant: { fullName: string; email?: string | null };
   program: { id: string; title: string };
 }
@@ -157,6 +158,7 @@ export default function CertificatesPage() {
         return;
       }
       setInfoMessage(`Email sent for certificate ${uid}.`);
+      load();
     } finally {
       setSendingEmailUid(null);
     }
@@ -339,13 +341,27 @@ export default function CertificatesPage() {
                         </button>
                       )}
                       {cert.participant.email && (
-                        <button
-                          onClick={() => handleSendEmail(cert.certificateUid)}
-                          disabled={sendingEmailUid === cert.certificateUid}
-                          className="btn btn-ghost"
-                        >
-                          {sendingEmailUid === cert.certificateUid ? 'Sending…' : 'Email'}
-                        </button>
+                        <>
+                          {cert.lastEmailedAt && (
+                            <span
+                              className="tag tag-neutral"
+                              title={`Last emailed ${new Date(cert.lastEmailedAt).toLocaleString()}`}
+                            >
+                              ✓ Emailed
+                            </span>
+                          )}
+                          <button
+                            onClick={() => handleSendEmail(cert.certificateUid)}
+                            disabled={sendingEmailUid === cert.certificateUid}
+                            className="btn btn-ghost"
+                          >
+                            {sendingEmailUid === cert.certificateUid
+                              ? 'Sending…'
+                              : cert.lastEmailedAt
+                                ? 'Resend'
+                                : 'Email'}
+                          </button>
+                        </>
                       )}
                       <button
                         onClick={() => setDeleteTarget(cert.certificateUid)}
