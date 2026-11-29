@@ -7,7 +7,7 @@ interface Certificate {
   certificateUid: string;
   status: 'active' | 'revoked' | 'superseded';
   issuedAt: string;
-  participant: { fullName: string };
+  participant: { fullName: string; email?: string | null };
   program: { id: string; title: string };
 }
 
@@ -67,6 +67,12 @@ export default function CertificatesPage() {
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [pdfExportProgress, setPdfExportProgress] = useState<{ done: number; total: number } | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [sendingEmailUid, setSendingEmailUid] = useState<string | null>(null);
+  const [bulkEmailOpen, setBulkEmailOpen] = useState(false);
+  const [bulkEmailAddress, setBulkEmailAddress] = useState('');
+  const [bulkEmailSending, setBulkEmailSending] = useState(false);
+  const [bulkEmailResult, setBulkEmailResult] = useState<{ sent: number; failed: string[] } | null>(null);
 
   async function load() {
     if (!programId) {
@@ -136,6 +142,44 @@ export default function CertificatesPage() {
       load();
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function handleSendEmail(uid: string) {
+    setError(null);
+    setInfoMessage(null);
+    setSendingEmailUid(uid);
+    try {
+      const res = await fetch(`/api/certificates/${uid}/send-email`, { method: 'POST' });
+      const body = await res.json();
+      if (!res.ok) {
+        setError(body.error ?? 'Failed to send email');
+        return;
+      }
+      setInfoMessage(`Email sent for certificate ${uid}.`);
+    } finally {
+      setSendingEmailUid(null);
+    }
+  }
+
+  async function handleBulkEmail() {
+    if (!programId || !bulkEmailAddress) return;
+    setError(null);
+    setBulkEmailSending(true);
+    try {
+      const res = await fetch(`/api/programs/${programId}/certificates/email-bulk`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ toEmail: bulkEmailAddress }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        setError(body.error ?? 'Failed to send emails');
+        return;
+      }
+      setBulkEmailResult(body);
+    } finally {
+      setBulkEmailSending(false);
     }
   }
 
@@ -224,8 +268,20 @@ export default function CertificatesPage() {
         <button onClick={handleExport} disabled={!programId || certificates.length === 0} className="btn btn-ghost">
           Export CSV
         </button>
+        <button
+          onClick={() => {
+            setBulkEmailOpen(true);
+            setBulkEmailAddress('');
+            setBulkEmailResult(null);
+          }}
+          disabled={!programId || certificates.length === 0}
+          className="btn btn-ghost"
+        >
+          Email certificates
+        </button>
       </div>
       {error && <p className="mb-4" style={{ color: 'var(--color-accent-700)', fontSize: 13 }}>{error}</p>}
+      {infoMessage && <p className="mb-4" style={{ color: 'var(--color-accent-700)', fontSize: 13 }}>{infoMessage}</p>}
 
       {!programId && (
         <p className="text-muted">Select a training program above to view its certificates.</p>
@@ -280,6 +336,15 @@ export default function CertificatesPage() {
                       {cert.status !== 'superseded' && (
                         <button onClick={() => handleReissue(cert.certificateUid)} className="btn btn-ghost">
                           Reissue
+                        </button>
+                      )}
+                      {cert.participant.email && (
+                        <button
+                          onClick={() => handleSendEmail(cert.certificateUid)}
+                          disabled={sendingEmailUid === cert.certificateUid}
+                          className="btn btn-ghost"
+                        >
+                          {sendingEmailUid === cert.certificateUid ? 'Sending…' : 'Email'}
                         </button>
                       )}
                       <button
@@ -344,6 +409,50 @@ export default function CertificatesPage() {
               </button>
               <button className="btn btn-primary" onClick={handleDelete} disabled={deleting}>
                 {deleting ? 'Deleting…' : 'Permanently delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {bulkEmailOpen && (
+        <div className="dialog-backdrop" onClick={() => !bulkEmailSending && setBulkEmailOpen(false)}>
+          <div className="dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="dialog-title">Email all certificates for this program</div>
+            <p className="dialog-body">
+              Sends every active certificate in{' '}
+              <strong>{programs.find((p) => p.id === programId)?.title}</strong> as a separate email
+              (with its PDF attached) to the single address below. Emails are sent one at a time with a
+              short pause between each to stay within your mail provider&rsquo;s sending limits.
+            </p>
+            <div className="field">
+              <label>Destination email address</label>
+              <input
+                type="email"
+                value={bulkEmailAddress}
+                onChange={(e) => setBulkEmailAddress(e.target.value)}
+                className="input"
+                autoFocus
+              />
+            </div>
+            {bulkEmailResult && (
+              <p className="dialog-body">
+                Sent {bulkEmailResult.sent} certificate(s)
+                {bulkEmailResult.failed.length > 0
+                  ? `, failed: ${bulkEmailResult.failed.join(', ')}`
+                  : '.'}
+              </p>
+            )}
+            <div className="dialog-actions">
+              <button className="btn btn-secondary" onClick={() => setBulkEmailOpen(false)} disabled={bulkEmailSending}>
+                Close
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={handleBulkEmail}
+                disabled={bulkEmailSending || !bulkEmailAddress}
+              >
+                {bulkEmailSending ? 'Sending…' : 'Send'}
               </button>
             </div>
           </div>

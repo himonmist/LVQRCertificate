@@ -95,3 +95,7 @@ export const certificateGenerateInputSchema = z.object({
   programCode: z.string().trim().min(1).max(20).optional(),
   participantIds: z.array(z.string().uuid()).optional(),
 });
+
+export const certificateBulkEmailInputSchema = z.object({
+  toEmail: z.string().trim().email().max(320),
+});

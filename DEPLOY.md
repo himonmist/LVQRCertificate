@@ -34,6 +34,8 @@ In **Settings → Environment Variables**, add (for Production, and Preview if y
 | `CERT_HASH_SECRET` | Output of a *different* `openssl rand -hex 32` — never reuse the session secret |
 | `NEXT_PUBLIC_APP_URL` | `https://<your-project>.vercel.app` (or your custom domain). Must exactly match the deployed origin — it's baked into every certificate's QR code. |
 | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | Only needed once, to run the seed script (step 7) |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASSWORD` | Optional — your company's SMTP mailbox, to enable certificate email delivery. Leave `SMTP_HOST` unset to skip this entirely; the admin UI hides the email actions when it's not configured. |
+| `EMAIL_FROM_ADDRESS` / `EMAIL_FROM_NAME` | The "From" address/name certificate emails are sent as (only needed alongside the SMTP vars above) |
 
 `DATABASE_URL` and `BLOB_READ_WRITE_TOKEN` are already set from steps 3–4.
 
