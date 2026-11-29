@@ -420,6 +420,16 @@ async function drawDefaultCertificateDesign(
   const footerLineY = 90;
   const trainerX = footer.trainerX;
   const orgX = width - 150;
+  // The "Organized by"/"Issued by" zones draw a label above a logo box.
+  // These are spaced with a deliberate gap between them (rather than the
+  // tight footerLineY-relative offsets used elsewhere in this footer) so a
+  // logo scaled up to the maximum allowed height never paints over the
+  // label — pdf-lib draws later calls on top, and a wide/short logo image
+  // can otherwise reach higher than a short/tall one at the same max height.
+  const LOGO_LABEL_Y = footerLineY + 8;
+  const LOGO_MAX_HEIGHT = 34;
+  const LOGO_IMAGE_TOP_Y = footerLineY - 2;
+  const LOGO_FALLBACK_TEXT_Y = footerLineY - 10;
 
   if (signatureImageBytes) {
     try {
@@ -444,33 +454,36 @@ async function drawDefaultCertificateDesign(
   }
 
   // logo_left variant only: the organizing company's own logo in the
-  // footer's left zone, mirroring the "Supported by" logo's position and
-  // sizing on the right. Entirely independent of that logo — its own
-  // field, no fallback to it — silently skipped if no organizer logo was
-  // uploaded or the image fails to embed, same "no placeholder" rule.
-  if (footer.showOrganizerLogo && organizerLogoImageBytes) {
-    try {
-      // Most uploaded company logos are exported on a plain white canvas;
-      // left as-is that shows up as a stark white box against the
-      // certificate's cream background, so lighten-to-transparent it first.
-      // (No-op, and never throws, for non-PNG bytes — see stripNearWhiteBackground.)
-      const image = await embedImageBytes(pdfDoc, stripNearWhiteBackground(organizerLogoImageBytes));
-      const maxLogoWidth = 120;
-      const maxLogoHeight = 70;
-      const scale = Math.min(maxLogoWidth / image.width, maxLogoHeight / image.height);
-      const logoWidth = image.width * scale;
-      const logoHeight = image.height * scale;
-      // Centered on the same vertical midpoint the old, smaller box used,
-      // so growing the logo doesn't visually drift it up or down.
-      const logoCenterY = footerLineY - 9;
-      page.drawImage(image, {
-        x: footer.organizerLogoX - logoWidth / 2,
-        y: logoCenterY - logoHeight / 2,
-        width: logoWidth,
-        height: logoHeight,
-      });
-    } catch {
-      // Missing/corrupt logo file: certificate still renders without it.
+  // footer's left zone, labeled "Organized by" the same way the right
+  // zone is labeled "Issued by", and matching its position/sizing exactly
+  // so both labeled zones line up. Falls back to the program's organizedBy
+  // name as plain text when no logo was uploaded or it fails to embed,
+  // mirroring the right zone's own logo/text fallback.
+  if (footer.showOrganizerLogo) {
+    zoneCenter(bold, 'Organized by', 11, footer.organizerLogoX, LOGO_LABEL_Y, CERT_MUTED);
+    if (organizerLogoImageBytes) {
+      try {
+        // Most uploaded company logos are exported on a plain white canvas;
+        // left as-is that shows up as a stark white box against the
+        // certificate's cream background, so lighten-to-transparent it first.
+        // (No-op, and never throws, for non-PNG bytes — see stripNearWhiteBackground.)
+        const image = await embedImageBytes(pdfDoc, stripNearWhiteBackground(organizerLogoImageBytes));
+        const maxLogoWidth = 120;
+        const maxLogoHeight = LOGO_MAX_HEIGHT;
+        const scale = Math.min(maxLogoWidth / image.width, maxLogoHeight / image.height);
+        const logoWidth = image.width * scale;
+        const logoHeight = image.height * scale;
+        page.drawImage(image, {
+          x: footer.organizerLogoX - logoWidth / 2,
+          y: LOGO_IMAGE_TOP_Y - logoHeight,
+          width: logoWidth,
+          height: logoHeight,
+        });
+      } catch {
+        zoneBlock(bold, values.organized_by, 13, footer.organizerLogoX, LOGO_FALLBACK_TEXT_Y, 190, CERT_INK, 9);
+      }
+    } else {
+      zoneBlock(bold, values.organized_by, 13, footer.organizerLogoX, LOGO_FALLBACK_TEXT_Y, 190, CERT_INK, 9);
     }
   }
 
@@ -480,29 +493,31 @@ async function drawDefaultCertificateDesign(
   // company-name text) since a real logo already carries the org's name —
   // printing both is redundant. Falls back to the name as plain text only
   // when no logo has been uploaded, so the information isn't lost.
-  zoneCenter(bold, 'Supported by', 11, orgX, footerLineY - 4, CERT_MUTED);
+  zoneCenter(bold, 'Issued by', 11, orgX, LOGO_LABEL_Y, CERT_MUTED);
   if (logoImageBytes) {
     try {
       const image = await embedImageBytes(pdfDoc, logoImageBytes);
       const maxLogoWidth = 150;
-      const maxLogoHeight = 34;
+      const maxLogoHeight = LOGO_MAX_HEIGHT;
       const scale = Math.min(maxLogoWidth / image.width, maxLogoHeight / image.height);
       const logoWidth = image.width * scale;
       const logoHeight = image.height * scale;
       page.drawImage(image, {
         x: orgX - logoWidth / 2,
-        y: footerLineY - 26,
+        y: LOGO_IMAGE_TOP_Y - logoHeight,
         width: logoWidth,
         height: logoHeight,
       });
     } catch {
-      zoneBlock(bold, values.issued_by, 13, orgX, footerLineY - 22, 190, CERT_INK, 9);
+      zoneBlock(bold, values.issued_by, 13, orgX, LOGO_FALLBACK_TEXT_Y, 190, CERT_INK, 9);
     }
   } else {
-    zoneBlock(bold, values.issued_by, 13, orgX, footerLineY - 22, 190, CERT_INK, 9);
+    zoneBlock(bold, values.issued_by, 13, orgX, LOGO_FALLBACK_TEXT_Y, 190, CERT_INK, 9);
   }
 
-  page.drawText(`Certificate ID: ${values.certificate_id}`, { x: 40, y: 40, size: 8, font: regular, color: rgb(...CERT_MUTED) });
+  // Top-left, mirroring the QR code's inset from the opposite (top-right)
+  // corner, rather than the bottom-left corner it used to sit in.
+  page.drawText(`Certificate ID: ${values.certificate_id}`, { x: 40, y: height - 45, size: 8, font: regular, color: rgb(...CERT_MUTED) });
 }
 
 function looksLikePng(bytes: Buffer): boolean {
