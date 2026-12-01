@@ -96,6 +96,14 @@ export const certificateGenerateInputSchema = z.object({
   participantIds: z.array(z.string().uuid()).optional(),
 });
 
+export const bulkDeleteParticipantsInputSchema = z.object({
+  participantIds: z.array(z.string().uuid()).min(1, 'Select at least one participant'),
+});
+
+export const bulkDeleteCertificatesInputSchema = z.object({
+  certificateUids: z.array(z.string().min(1)).min(1, 'Select at least one certificate'),
+});
+
 export const certificateBulkEmailInputSchema = z.object({
   toEmail: z.string().trim().email().max(320),
 });
